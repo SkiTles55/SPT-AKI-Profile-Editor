@@ -158,10 +158,7 @@ namespace SPT_AKI_Profile_Editor
             else
                 StartupEventsWorker();
             if (AppData.AppSettings.CheckUpdates == true)
-            {
                 await CheckForUpdates();
-                _ = _helperModManager.DownloadUpdates();
-            }
         }
 
         private async Task PerformMigrationIfNeeded()

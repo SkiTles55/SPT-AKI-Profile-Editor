@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -6,7 +6,9 @@
     <RootNamespace>SPT_AKI_Profile_Editor</RootNamespace>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF>
-    <Version>4.1.1</Version>
+    <Version>5.0.0-dev.3</Version>
+    <AssemblyVersion>5.0.0.3</AssemblyVersion>
+    <FileVersion>5.0.0.3</FileVersion>
     <ApplicationIcon>Resources\killa_ico_k3r_icon.ico</ApplicationIcon>
     <PackageId>SPT-AKI Profile Editor</PackageId>
     <Authors>SkiTles55</Authors>
@@ -25,6 +27,10 @@
     <None Remove="Resources\Localizations\en.json" />
     <None Remove="Resources\Localizations\jp.json" />
     <None Remove="Resources\Localizations\ru.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Controls.Grid.StarDefinitionsCanExceedAvailableSpace" Value="true" />
   </ItemGroup>
 
   <ItemGroup>
