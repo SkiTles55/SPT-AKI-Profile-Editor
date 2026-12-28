@@ -124,8 +124,10 @@ namespace SPT_AKI_Profile_Editor.Helpers
 
         public string GetAppTitleWithVersion()
         {
-            Version version = GetVersion();
-            return $"SPT-AKI Profile Editor {$" {version.Major}.{version.Minor}"}" + (version.Build != 0 ? "." + version.Build.ToString() : "");
+            string version = Assembly.GetExecutingAssembly()
+                                     .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+                                     .InformationalVersion ?? GetVersion().ToString();
+            return $"SPT-AKI Profile Editor {version}";
         }
 
         public IEnumerable<AccentItem> GetColorSchemes() => ThemeManager.Current.Themes

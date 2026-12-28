@@ -196,9 +196,45 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
             }
         }
 
+        private static bool TokensEqual(JToken left, JToken right)
+        {
+            if (JToken.DeepEquals(left, right))
+                return true;
+            if (left == null || right == null)
+                return false;
+            bool numeric = (left.Type == JTokenType.Integer || left.Type == JTokenType.Float)
+                && (right.Type == JTokenType.Integer || right.Type == JTokenType.Float);
+            return numeric && left.Value<decimal>() == right.Value<decimal>();
+        }
+
+        private static void ReplaceIfChanged(JToken original, JToken updated)
+        {
+            if (!TokensEqual(original, updated))
+                original.Replace(updated);
+        }
+
+        private static JToken PreserveIntegerToken(JToken original, JToken updated)
+        {
+            if (original?.Type == JTokenType.Integer && updated?.Type == JTokenType.Float)
+            {
+                decimal value = updated.Value<decimal>();
+                if (value == decimal.Truncate(value))
+                    return new JValue(checked((long)value));
+            }
+            return updated;
+        }
+
+        private static void SetIfChanged(JToken parent, string propertyName, JToken updated, JToken valueBeforeSaveConversion = null)
+        {
+            JToken original = parent[propertyName];
+            if (original != null && TokensEqual(original, valueBeforeSaveConversion ?? updated))
+                return;
+            parent[propertyName] = PreserveIntegerToken(original, updated);
+        }
+
         private void WriteSuits(JObject jobject)
         {
-            try { jobject.SelectToken("customisationUnlocks").Replace(JToken.FromObject(profile.CustomisationUnlocks.ToArray())); }
+            try { ReplaceIfChanged(jobject.SelectToken("customisationUnlocks"), JToken.FromObject(profile.CustomisationUnlocks.ToArray())); }
             catch (Exception ex) { exceptions.Add(new(SaveEntry.Suits, ex)); }
         }
 
@@ -216,19 +252,19 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
                 {
                     JToken traderToken = TradersInfo.SelectToken($"['{trader.Key}']");
                     var traderInfo = character.TraderStandings[trader.Key];
-                    traderToken["loyaltyLevel"] = traderInfo.LoyaltyLevel;
-                    traderToken["salesSum"] = traderInfo.SalesSum;
-                    traderToken["standing"] = Math.Round(traderInfo.Standing, 2);
-                    traderToken["unlocked"] = traderInfo.Unlocked;
+                    SetIfChanged(traderToken, "loyaltyLevel", traderInfo.LoyaltyLevel);
+                    SetIfChanged(traderToken, "salesSum", traderInfo.SalesSum);
+                    SetIfChanged(traderToken, "standing", Math.Round(traderInfo.Standing, 2), traderInfo.Standing);
+                    SetIfChanged(traderToken, "unlocked", traderInfo.Unlocked);
                 }
-                token.SelectToken("RagfairInfo")["rating"] = Math.Round(character.RagfairInfo.Rating, 2);
+                SetIfChanged(token.SelectToken("RagfairInfo"), "rating", Math.Round(character.RagfairInfo.Rating, 2), character.RagfairInfo.Rating);
             }
             catch (Exception ex) { exceptions.Add(new(SaveEntry.Traders, ex)); }
         }
 
         private void WriteEncyclopedia(JToken pmc)
         {
-            try { pmc.SelectToken("Encyclopedia").Replace(JToken.FromObject(profile.Characters.Pmc.Encyclopedia)); }
+            try { ReplaceIfChanged(pmc.SelectToken("Encyclopedia"), JToken.FromObject(profile.Characters.Pmc.Encyclopedia)); }
             catch (Exception ex) { exceptions.Add(new(SaveEntry.Encyclopedia, ex)); }
         }
 
@@ -237,16 +273,18 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
             try
             {
                 JToken infoToken = character.SelectToken("Info");
-                infoToken["Nickname"] = profileCharacter.Info.Nickname;
-                infoToken["Level"] = profileCharacter.Info.Level;
-                infoToken["Experience"] = profileCharacter.Info.Experience;
-                character.SelectToken("Customization")["Head"] = profileCharacter.Customization.Head;
-                character.SelectToken("Customization")["Voice"] = profileCharacter.Customization.Voice;
+                bool nicknameChanged = !JToken.DeepEquals(infoToken["Nickname"], JToken.FromObject(profileCharacter.Info.Nickname));
+                SetIfChanged(infoToken, "Nickname", profileCharacter.Info.Nickname);
+                SetIfChanged(infoToken, "Level", profileCharacter.Info.Level);
+                SetIfChanged(infoToken, "Experience", profileCharacter.Info.Experience);
+                SetIfChanged(character.SelectToken("Customization"), "Head", profileCharacter.Customization.Head);
+                SetIfChanged(character.SelectToken("Customization"), "Voice", profileCharacter.Customization.Voice);
 
                 if (!profileCharacter.IsScav)
                 {
-                    infoToken["LowerNickname"] = profileCharacter.Info.Nickname.ToLower();
-                    infoToken["Side"] = profileCharacter.Info.Side;
+                    if (nicknameChanged)
+                        SetIfChanged(infoToken, "LowerNickname", profileCharacter.Info.Nickname.ToLower());
+                    SetIfChanged(infoToken, "Side", profileCharacter.Info.Side);
                 }
             }
             catch (Exception ex) { exceptions.Add(new(entry, ex)); }
@@ -257,26 +295,49 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
             try
             {
                 JToken healthToken = character.SelectToken("Health");
-                healthToken["Energy"]["Current"] = (int)characterHealth.Energy.Current;
-                healthToken["Energy"]["Maximum"] = (int)characterHealth.Energy.Maximum;
-                healthToken["Hydration"]["Current"] = (int)characterHealth.Hydration.Current;
-                healthToken["Hydration"]["Maximum"] = (int)characterHealth.Hydration.Maximum;
-                healthToken["BodyParts"]["Head"]["Health"]["Current"] = (int)characterHealth.BodyParts.Head.Health.Current;
-                healthToken["BodyParts"]["Head"]["Health"]["Maximum"] = (int)characterHealth.BodyParts.Head.Health.Maximum;
-                healthToken["BodyParts"]["Chest"]["Health"]["Current"] = (int)characterHealth.BodyParts.Chest.Health.Current;
-                healthToken["BodyParts"]["Chest"]["Health"]["Maximum"] = (int)characterHealth.BodyParts.Chest.Health.Maximum;
-                healthToken["BodyParts"]["Stomach"]["Health"]["Current"] = (int)characterHealth.BodyParts.Stomach.Health.Current;
-                healthToken["BodyParts"]["Stomach"]["Health"]["Maximum"] = (int)characterHealth.BodyParts.Stomach.Health.Maximum;
-                healthToken["BodyParts"]["LeftArm"]["Health"]["Current"] = (int)characterHealth.BodyParts.LeftArm.Health.Current;
-                healthToken["BodyParts"]["LeftArm"]["Health"]["Maximum"] = (int)characterHealth.BodyParts.LeftArm.Health.Maximum;
-                healthToken["BodyParts"]["RightArm"]["Health"]["Current"] = (int)characterHealth.BodyParts.RightArm.Health.Current;
-                healthToken["BodyParts"]["RightArm"]["Health"]["Maximum"] = (int)characterHealth.BodyParts.RightArm.Health.Maximum;
-                healthToken["BodyParts"]["LeftLeg"]["Health"]["Current"] = (int)characterHealth.BodyParts.LeftLeg.Health.Current;
-                healthToken["BodyParts"]["LeftLeg"]["Health"]["Maximum"] = (int)characterHealth.BodyParts.LeftLeg.Health.Maximum;
-                healthToken["BodyParts"]["RightLeg"]["Health"]["Current"] = (int)characterHealth.BodyParts.RightLeg.Health.Current;
-                healthToken["BodyParts"]["RightLeg"]["Health"]["Maximum"] = (int)characterHealth.BodyParts.RightLeg.Health.Maximum;
+                SetIfChanged(healthToken["Energy"], "Current", (int)characterHealth.Energy.Current, characterHealth.Energy.Current);
+                SetIfChanged(healthToken["Energy"], "Maximum", (int)characterHealth.Energy.Maximum, characterHealth.Energy.Maximum);
+                SetIfChanged(healthToken["Hydration"], "Current", (int)characterHealth.Hydration.Current, characterHealth.Hydration.Current);
+                SetIfChanged(healthToken["Hydration"], "Maximum", (int)characterHealth.Hydration.Maximum, characterHealth.Hydration.Maximum);
+                SetIfChanged(healthToken["BodyParts"]["Head"]["Health"], "Current", (int)characterHealth.BodyParts.Head.Health.Current, characterHealth.BodyParts.Head.Health.Current);
+                SetIfChanged(healthToken["BodyParts"]["Head"]["Health"], "Maximum", (int)characterHealth.BodyParts.Head.Health.Maximum, characterHealth.BodyParts.Head.Health.Maximum);
+                SetIfChanged(healthToken["BodyParts"]["Chest"]["Health"], "Current", (int)characterHealth.BodyParts.Chest.Health.Current, characterHealth.BodyParts.Chest.Health.Current);
+                SetIfChanged(healthToken["BodyParts"]["Chest"]["Health"], "Maximum", (int)characterHealth.BodyParts.Chest.Health.Maximum, characterHealth.BodyParts.Chest.Health.Maximum);
+                SetIfChanged(healthToken["BodyParts"]["Stomach"]["Health"], "Current", (int)characterHealth.BodyParts.Stomach.Health.Current, characterHealth.BodyParts.Stomach.Health.Current);
+                SetIfChanged(healthToken["BodyParts"]["Stomach"]["Health"], "Maximum", (int)characterHealth.BodyParts.Stomach.Health.Maximum, characterHealth.BodyParts.Stomach.Health.Maximum);
+                SetIfChanged(healthToken["BodyParts"]["LeftArm"]["Health"], "Current", (int)characterHealth.BodyParts.LeftArm.Health.Current, characterHealth.BodyParts.LeftArm.Health.Current);
+                SetIfChanged(healthToken["BodyParts"]["LeftArm"]["Health"], "Maximum", (int)characterHealth.BodyParts.LeftArm.Health.Maximum, characterHealth.BodyParts.LeftArm.Health.Maximum);
+                SetIfChanged(healthToken["BodyParts"]["RightArm"]["Health"], "Current", (int)characterHealth.BodyParts.RightArm.Health.Current, characterHealth.BodyParts.RightArm.Health.Current);
+                SetIfChanged(healthToken["BodyParts"]["RightArm"]["Health"], "Maximum", (int)characterHealth.BodyParts.RightArm.Health.Maximum, characterHealth.BodyParts.RightArm.Health.Maximum);
+                SetIfChanged(healthToken["BodyParts"]["LeftLeg"]["Health"], "Current", (int)characterHealth.BodyParts.LeftLeg.Health.Current, characterHealth.BodyParts.LeftLeg.Health.Current);
+                SetIfChanged(healthToken["BodyParts"]["LeftLeg"]["Health"], "Maximum", (int)characterHealth.BodyParts.LeftLeg.Health.Maximum, characterHealth.BodyParts.LeftLeg.Health.Maximum);
+                SetIfChanged(healthToken["BodyParts"]["RightLeg"]["Health"], "Current", (int)characterHealth.BodyParts.RightLeg.Health.Current, characterHealth.BodyParts.RightLeg.Health.Current);
+                SetIfChanged(healthToken["BodyParts"]["RightLeg"]["Health"], "Maximum", (int)characterHealth.BodyParts.RightLeg.Health.Maximum, characterHealth.BodyParts.RightLeg.Health.Maximum);
             }
             catch (Exception ex) { exceptions.Add(new(entry, ex)); }
+        }
+
+        private static JValue IntegerToken(double value) => new(checked((long)value));
+
+        private static JObject SerializeQuest(CharacterQuest quest)
+        {
+            JObject token = JObject.FromObject(quest);
+            token["startTime"] = IntegerToken(quest.StartTime);
+            if (quest.StatusTimers != null)
+            {
+                JObject timers = new();
+                foreach (var timer in quest.StatusTimers)
+                    timers[timer.Key.ToString()] = IntegerToken(timer.Value);
+                token["statusTimers"] = timers;
+            }
+            return token;
+        }
+
+        private static JObject SerializeSkill(CharacterSkill skill)
+        {
+            JObject token = JObject.FromObject(skill);
+            token["Progress"] = IntegerToken(skill.Progress);
+            return token;
         }
 
         private void WriteQuests(JToken pmc)
@@ -299,9 +360,10 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
                         {
                             if (quest != null && quest.Status != edited.Status)
                             {
+                                JObject updatedQuest = SerializeQuest(edited);
                                 questToken["status"] = edited.Status.ToString();
-                                questToken["startTime"] = edited.StartTime;
-                                questToken["statusTimers"] = JObject.FromObject(edited.StatusTimers);
+                                questToken["startTime"] = updatedQuest["startTime"];
+                                questToken["statusTimers"] = updatedQuest["statusTimers"];
                                 if (edited.Status <= QuestStatus.AvailableForStart && questToken["completedConditions"] != null)
                                     questToken["completedConditions"]?.Replace(JToken.FromObject(Array.Empty<string>()));
                             }
@@ -317,16 +379,16 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
                     {
                         var lastQuestToken = questsToken.LastOrDefault();
                         if (lastQuestToken != null)
-                            lastQuestToken.AddAfterSelf(JObject.FromObject(quest));
+                            lastQuestToken.AddAfterSelf(SerializeQuest(quest));
                         else
                         {
-                            questsToken.Replace(JToken.FromObject(new CharacterQuest[] { quest }));
+                            questsToken.Replace(new JArray(SerializeQuest(quest)));
                             questsToken = pmc.SelectToken("Quests");
                         }
                     }
                 }
                 else
-                    questsToken.Replace(JToken.FromObject(profile.Characters.Pmc.Quests));
+                    questsToken.Replace(new JArray(profile.Characters.Pmc.Quests.Select(SerializeQuest)));
             }
             catch (Exception ex) { exceptions.Add(new(SaveEntry.Quests, ex)); }
         }
@@ -345,13 +407,13 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
                         var probe = skillToken?.ToObject<CharacterSkill>();
                         var edited = skills.Where(x => x.Id == probe.Id).FirstOrDefault();
                         if (edited != null && probe != null && edited.Progress != probe.Progress)
-                            skillToken["Progress"] = edited.Progress;
+                            skillToken["Progress"] = IntegerToken(edited.Progress);
                     }
                     foreach (var skill in skills.Where(x => !skillsObject.Any(y => y.Id == x.Id)))
-                        skillsToken.LastOrDefault().AddAfterSelf(JObject.FromObject(skill));
+                        skillsToken.LastOrDefault().AddAfterSelf(SerializeSkill(skill));
                 }
                 else
-                    skillsToken.Replace(JToken.FromObject(skills));
+                    skillsToken.Replace(new JArray(skills.Select(SerializeSkill)));
             }
             catch (Exception ex) { exceptions.Add(new(entry, ex)); }
         }
@@ -470,14 +532,14 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
                                         break;
 
                                     case "MaximumEnergyReserve":
-                                        pmc.SelectToken("Health").SelectToken("Energy")["Maximum"] = Math.Max(110, profile.Characters.Pmc.Health.Energy.Maximum);
+                                        SetIfChanged(pmc.SelectToken("Health").SelectToken("Energy"), "Maximum", Math.Max(110, profile.Characters.Pmc.Health.Energy.Maximum));
                                         break;
                                 }
                                 pmc.SelectToken("Bonuses").LastOrDefault().AddAfterSelf(JObject.FromObject(listItem));
                             }
                         }
                     }
-                    areaToken["level"] = areaInfo.Level;
+                    SetIfChanged(areaToken, "level", areaInfo.Level);
                     UpdateStashForHideoutArea(areaDBInfo, areaInfo.Type.ToString(), areaInfo.Level, inventory);
                 }
             }
@@ -509,7 +571,7 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
                         var production = productionToken[startedCraft.RecipeId];
                         if (production == null)
                             continue;
-                        production["Progress"] = startedCraft.Progress;
+                        production["Progress"] = PreserveIntegerToken(production["Progress"], JToken.FromObject(startedCraft.Progress));
                         production["StartTimestamp"] = startedCraft.StartTimestamp;
                     }
                     var existCrafts = productionToken.ToObject<Dictionary<string, object>>()?.Keys;
@@ -529,17 +591,16 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
         {
             try
             {
-                // Saving magazineBuilds for returning them back later
-                var magazineBulds = jobject.SelectToken("userbuilds")["magazineBuilds"];
-
+                JToken userBuildsToken = jobject.SelectToken("userbuilds");
                 profile.UserBuilds.RemoveParentsFromBuilds();
-                jobject.SelectToken("userbuilds").Replace(JObject.FromObject(profile.UserBuilds).RemoveNullAndEmptyProperties());
-                if (profile.UserBuilds.WeaponBuilds?.Any() != true)
-                    jobject.SelectToken("userbuilds")["weaponBuilds"] = JToken.FromObject(Array.Empty<WeaponBuild>());
-                if (profile.UserBuilds.EquipmentBuilds?.Any() != true)
-                    jobject.SelectToken("userbuilds")["equipmentBuilds"] = JToken.FromObject(Array.Empty<EquipmentBuild>());
-                // Returning previous magazineBuilds
-                jobject.SelectToken("userbuilds")["magazineBuilds"] = magazineBulds;
+                JsonSerializer comparisonSerializer = JsonSerializer.Create(SeriSettings);
+                comparisonSerializer.NullValueHandling = NullValueHandling.Ignore;
+                var originalBuilds = JObject.FromObject(profile.UserBuilds, comparisonSerializer);
+                var serializedBuilds = ((JObject)originalBuilds.DeepClone()).RemoveNullAndEmptyProperties();
+                SetIfChanged(userBuildsToken, "weaponBuilds",
+                    serializedBuilds["weaponBuilds"] ?? JToken.FromObject(Array.Empty<WeaponBuild>()), originalBuilds["weaponBuilds"]);
+                SetIfChanged(userBuildsToken, "equipmentBuilds",
+                    serializedBuilds["equipmentBuilds"] ?? JToken.FromObject(Array.Empty<EquipmentBuild>()), originalBuilds["equipmentBuilds"]);
             }
             catch (Exception ex) { exceptions.Add(new(SaveEntry.UserBuilds, ex)); }
         }

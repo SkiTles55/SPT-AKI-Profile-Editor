@@ -1,4 +1,6 @@
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System.Collections.Generic;
 
 namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
 {
@@ -15,6 +17,9 @@ namespace SPT_AKI_Profile_Editor.Core.ProfileClasses
 
         [JsonProperty("type")]
         public string Type { get; set; } = suiteType;
+
+        [JsonExtensionData]
+        public IDictionary<string, JToken> ExtensionData { get; set; }
 
         [JsonIgnore]
         public bool IsSuitUnlock => Type == suiteType && Source == unlockedInGameSource;
